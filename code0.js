@@ -25,7 +25,7 @@ gdjs.MenuCode.GDgerciaObjects1= [];
 gdjs.MenuCode.GDgerciaObjects2= [];
 
 
-gdjs.MenuCode.userFunc0xad0fb8 = function GDJSInlineCode(runtimeScene) {
+gdjs.MenuCode.userFunc0x95bfb0 = function GDJSInlineCode(runtimeScene) {
 "use strict";
   var oc = window.__oc = window.__oc || {};
   oc.scene = runtimeScene;
@@ -138,35 +138,78 @@ gdjs.MenuCode.userFunc0xad0fb8 = function GDJSInlineCode(runtimeScene) {
     var mean = 0;
     for (i = 0; i < nFrames; i++) mean += energy[i];
     mean = mean / nFrames;
-    var cfgs = {
-      Easy: { density: 0.55, maxPerBeat: 1, offbeat: 0, minGap: 0.24 },
-      Normal: { density: 0.78, maxPerBeat: 2, offbeat: 0.35, minGap: 0.15 },
-      Hard: { density: 0.95, maxPerBeat: 3, offbeat: 0.7, minGap: 0.1 }
-    };
-    var cfg = cfgs[difficulty] || cfgs.Normal;
     var beatSec = 60 / bestBpm;
+    var P = {
+      Easy:     { gate: 0.55, minGap: 0.40,  jump: 150, alt: 0.15, streamP: 0.02, burstP: 0.03, streamDiv: 1, streamLen: [1, 1] },
+      Normal:   { gate: 0.42, minGap: 0.10,  jump: 170, alt: 0.75, streamP: 0.50, burstP: 0.10, streamDiv: 4, streamLen: [4, 8] },
+      Hard:     { gate: 0.42, minGap: 0.13,  jump: 280, alt: 0.85, streamP: 0.25, burstP: 0.45, streamDiv: 4, streamLen: [3, 6] },
+      Overdose: { gate: 0.40, minGap: 0.08, jump: 260, alt: 0.8, streamP: 0.42, burstP: 0.22, streamDiv: 4, streamStep: 0.105, streamLen: [4, 7], dxScale: 0.75 }
+    };
+    var cfg = P[difficulty] || P.Normal;
     var notes = [];
     var minX = 110;
     var maxX = 1170;
     var lastX = 640;
-    var push = function (time, strength) {
-      var x = lastX + (Math.random() * 2 - 1) * 300;
-      if (x < minX) x = minX + Math.random() * 90;
-      if (x > maxX) x = maxX - Math.random() * 90;
+    var lastDir = 1;
+    var push = function (time, strength, dx) {
+      var x;
+      if (dx !== undefined) {
+        x = lastX + dx;
+      } else {
+        lastDir = -lastDir;
+        x = lastX + lastDir * cfg.jump * (0.5 + Math.random() * 0.8);
+      }
+      if (x < minX) { x = minX + Math.random() * 120; lastDir = 1; }
+      if (x > maxX) { x = maxX - Math.random() * 120; lastDir = -1; }
       x = Math.max(minX, Math.min(maxX, x));
       lastX = x;
       notes.push({ time: time + 2.5, x: Math.round(x), type: strength > 0.85 ? 1 : 0 });
+    };
+    var pickDiv = function () {
+      if (cfg.streamStep) {
+        var d = Math.round(beatSec / cfg.streamStep);
+        return Math.max(2, Math.min(12, d));
+      }
+      return cfg.streamDiv;
+    };
+    var stream = function (time, rel, div, len) {
+      var step = beatSec / div;
+      var dir = Math.random() < 0.5 ? -1 : 1;
+      var dxs = cfg.dxScale || 1;
+      for (var k = 0; k < len; k++) {
+        var dx = dir * cfg.jump * dxs * (0.45 + Math.random() * 0.55);
+        push(time + k * step, rel * (1 - k * 0.04), dx);
+        if (Math.random() > cfg.alt) dir = -dir;
+      }
+    };
+    var burst = function (time, rel) {
+      var step = beatSec / pickDiv();
+      var len = 2 + Math.floor(Math.random() * 3);
+      var dir = Math.random() < 0.5 ? -1 : 1;
+      for (var k = 0; k < len; k++) {
+        push(time + k * step, rel * 0.8, dir * cfg.jump * (0.8 + Math.random() * 0.6));
+        dir = -dir;
+      }
     };
     for (var t = bestPhase; t < nFrames; t += beatFrames) {
       var idx2 = Math.round(t);
       if (idx2 >= nFrames) break;
       var time = (t * hop) / sr;
       var rel = energy[idx2] / (mean + 0.000001);
-      if (rel < 0.45) continue;
-      if (Math.random() > cfg.density) continue;
-      var count = Math.max(1, Math.min(cfg.maxPerBeat, Math.floor(rel * 1.6)));
-      for (var k = 0; k < count; k++) push(time + (k * beatSec) / count, rel);
-      if (Math.random() < cfg.offbeat) push(time + beatSec * 0.5, rel * 0.7);
+      if (rel < cfg.gate) continue;
+      var energyK = Math.max(0.25, Math.min(1.3, rel / 1.1));
+      var roll = Math.random();
+      var sp = cfg.streamP * energyK;
+      var bp = cfg.burstP * energyK;
+      if (roll < sp) {
+        var len = cfg.streamLen[0] + Math.floor(Math.random() * (cfg.streamLen[1] - cfg.streamLen[0] + 1));
+        stream(time, rel, pickDiv(), len);
+      } else if (roll < sp + bp) {
+        burst(time, rel);
+      } else if (Math.random() < 0.75 * energyK) {
+        push(time, rel);
+        if (Math.random() < 0.25) push(time + beatSec * 0.5, rel * 0.7);
+      }
     }
     notes.sort(function (p, q) { return p.time - q.time; });
     var out = [];
@@ -178,7 +221,8 @@ gdjs.MenuCode.userFunc0xad0fb8 = function GDJSInlineCode(runtimeScene) {
   };
   oc.leadFor = function (d) {
     if (d === 'Easy') return 1.4;
-    if (d === 'Hard') return 0.85;
+    if (d === 'Hard') return 0.95;
+    if (d === 'Overdose') return 0.8;
     return 1.1;
   };
   oc.prepareGame = function (sceneObj) {
@@ -210,13 +254,13 @@ gdjs.MenuCode.eventsList0 = function(runtimeScene) {
 {
 
 
-gdjs.MenuCode.userFunc0xad0fb8(runtimeScene);
+gdjs.MenuCode.userFunc0x95bfb0(runtimeScene);
 
 }
 
 
 };gdjs.MenuCode.mapOfGDgdjs_9546MenuCode_9546GDDropZoneObjects1Objects = Hashtable.newFrom({"DropZone": gdjs.MenuCode.GDDropZoneObjects1});
-gdjs.MenuCode.userFunc0xd818a8 = function GDJSInlineCode(runtimeScene) {
+gdjs.MenuCode.userFunc0xa0d780 = function GDJSInlineCode(runtimeScene) {
 "use strict";
   if (window.__oc && window.__oc.input) window.__oc.input.click();
 };
@@ -225,12 +269,12 @@ gdjs.MenuCode.eventsList1 = function(runtimeScene) {
 {
 
 
-gdjs.MenuCode.userFunc0xd818a8(runtimeScene);
+gdjs.MenuCode.userFunc0xa0d780(runtimeScene);
 
 }
 
 
-};gdjs.MenuCode.userFunc0xa42a40 = function GDJSInlineCode(runtimeScene) {
+};gdjs.MenuCode.userFunc0x1136198 = function GDJSInlineCode(runtimeScene) {
 "use strict";
   window.__oc.setDiff('Easy');
 };
@@ -239,12 +283,12 @@ gdjs.MenuCode.eventsList2 = function(runtimeScene) {
 {
 
 
-gdjs.MenuCode.userFunc0xa42a40(runtimeScene);
+gdjs.MenuCode.userFunc0x1136198(runtimeScene);
 
 }
 
 
-};gdjs.MenuCode.userFunc0x9b3ff8 = function GDJSInlineCode(runtimeScene) {
+};gdjs.MenuCode.userFunc0x104aa18 = function GDJSInlineCode(runtimeScene) {
 "use strict";
   window.__oc.setDiff('Normal');
 };
@@ -253,12 +297,12 @@ gdjs.MenuCode.eventsList3 = function(runtimeScene) {
 {
 
 
-gdjs.MenuCode.userFunc0x9b3ff8(runtimeScene);
+gdjs.MenuCode.userFunc0x104aa18(runtimeScene);
 
 }
 
 
-};gdjs.MenuCode.userFunc0xad0710 = function GDJSInlineCode(runtimeScene) {
+};gdjs.MenuCode.userFunc0x104ae00 = function GDJSInlineCode(runtimeScene) {
 "use strict";
   window.__oc.setDiff('Hard');
 };
@@ -267,12 +311,12 @@ gdjs.MenuCode.eventsList4 = function(runtimeScene) {
 {
 
 
-gdjs.MenuCode.userFunc0xad0710(runtimeScene);
+gdjs.MenuCode.userFunc0x104ae00(runtimeScene);
 
 }
 
 
-};gdjs.MenuCode.userFunc0xe390d8 = function GDJSInlineCode(runtimeScene) {
+};gdjs.MenuCode.userFunc0xa09970 = function GDJSInlineCode(runtimeScene) {
 "use strict";
   window.__oc.setDiff('Hard');
 };
@@ -281,12 +325,12 @@ gdjs.MenuCode.eventsList5 = function(runtimeScene) {
 {
 
 
-gdjs.MenuCode.userFunc0xe390d8(runtimeScene);
+gdjs.MenuCode.userFunc0xa09970(runtimeScene);
 
 }
 
 
-};gdjs.MenuCode.userFunc0xdd85a0 = function GDJSInlineCode(runtimeScene) {
+};gdjs.MenuCode.userFunc0x104b0a0 = function GDJSInlineCode(runtimeScene) {
 "use strict";
   window.__oc.setDiff('Overdose');
 };
@@ -295,12 +339,12 @@ gdjs.MenuCode.eventsList6 = function(runtimeScene) {
 {
 
 
-gdjs.MenuCode.userFunc0xdd85a0(runtimeScene);
+gdjs.MenuCode.userFunc0x104b0a0(runtimeScene);
 
 }
 
 
-};gdjs.MenuCode.userFunc0xdef718 = function GDJSInlineCode(runtimeScene) {
+};gdjs.MenuCode.userFunc0x961368 = function GDJSInlineCode(runtimeScene) {
 "use strict";
   window.__oc.prepareGame(runtimeScene);
 };
@@ -309,7 +353,7 @@ gdjs.MenuCode.eventsList7 = function(runtimeScene) {
 {
 
 
-gdjs.MenuCode.userFunc0xdef718(runtimeScene);
+gdjs.MenuCode.userFunc0x961368(runtimeScene);
 
 }
 

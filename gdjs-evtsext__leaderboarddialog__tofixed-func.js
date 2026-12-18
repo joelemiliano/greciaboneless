@@ -9,7 +9,7 @@ gdjs.evtsExt__LeaderboardDialog__ToFixed = {};
 gdjs.evtsExt__LeaderboardDialog__ToFixed.idToCallbackMap = new Map();
 
 
-gdjs.evtsExt__LeaderboardDialog__ToFixed.userFunc0xa7a8b8 = function GDJSInlineCode(runtimeScene, eventsFunctionContext) {
+gdjs.evtsExt__LeaderboardDialog__ToFixed.userFunc0x1128ad8 = function GDJSInlineCode(runtimeScene, eventsFunctionContext) {
 "use strict";
 const valueToBeRounded = eventsFunctionContext.getArgument("ValueToBeRounded");
 const numberOfDecimalPlaces = eventsFunctionContext.getArgument("NumberOfDecimalPlaces");
@@ -30,7 +30,7 @@ let isConditionTrue_0 = false;
 {
 
 
-gdjs.evtsExt__LeaderboardDialog__ToFixed.userFunc0xa7a8b8(runtimeScene, eventsFunctionContext);
+gdjs.evtsExt__LeaderboardDialog__ToFixed.userFunc0x1128ad8(runtimeScene, eventsFunctionContext);
 
 }
 
